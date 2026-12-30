@@ -1,3 +1,0 @@
-* working-tree-encoding=cp932
-*.md !working-tree-encoding
-makefile !working-tree-encoding
