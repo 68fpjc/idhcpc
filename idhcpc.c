@@ -468,7 +468,7 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
       int interval = 500;
 
       do {
-        if (!socklen(psockets->r, 0)) {
+        if (socklen(psockets->r, 0) == 0) {
           if (verbose) { /* インチキプログレス表示 */
             printf(".");
             fflush(stdout);
