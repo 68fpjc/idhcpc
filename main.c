@@ -40,7 +40,7 @@ static char g_keepmes[] = "コンフィギュレーションが完了しまし�
 
 static char g_removemes[] = "コンフィギュレーション情報を破棄しました.\n";
 
-static errno print_lease_time(const char *, const int);
+static dherrno print_lease_time(const char *, const int);
 static void put_error(const char *, const int);
 static void printf_with_iface(const char *, const char *);
 
@@ -51,7 +51,7 @@ static void printf_with_iface(const char *, const char *);
  * @return
  */
 int main(int argc, char *argv[]) {
-  errno err;
+  dherrno err;
   int rflag = 0, lflag = 0;
   int vflag = 0;
   const char *ifname_default = "en0";
@@ -129,8 +129,8 @@ int main(int argc, char *argv[]) {
  * @param force 非 0 で強制的にリース期間を取得する (常駐時専用)
  * @return エラーコード
  */
-static errno print_lease_time(const char *ifname, const int force) {
-  errno err;
+static dherrno print_lease_time(const char *ifname, const int force) {
+  dherrno err;
   int rest, rest_h, rest_m, rest_s;
 
   if ((err = idhcp_get_remaining(ifname, force, &rest)) == NOERROR) {
