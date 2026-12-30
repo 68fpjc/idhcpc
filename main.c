@@ -95,7 +95,7 @@ int main(int argc, char *argv[]) {
 
   if (rflag) {
     /* 常駐解除処理 */
-    if ((err = try_to_release(vflag, ifname)) != NOERROR) {
+    if ((err = idhcp_release(vflag, ifname)) != NOERROR) {
       put_error(ifname, err);
       return EXIT_FAILURE;
     } else {
@@ -110,7 +110,7 @@ int main(int argc, char *argv[]) {
     }
   } else {
     /* 常駐処理 */
-    if ((err = try_to_keep(vflag, ifname)) != NOERROR) {
+    if ((err = idhcp_request(vflag, ifname)) != NOERROR) {
       put_error(ifname, err);
       return EXIT_FAILURE;
     } else {
@@ -133,7 +133,7 @@ static errno print_lease_time(const char *ifname, const int force) {
   errno err;
   int rest, rest_h, rest_m, rest_s;
 
-  if ((err = get_remaining(ifname, force, &rest)) == NOERROR) {
+  if ((err = idhcp_get_remaining(ifname, force, &rest)) == NOERROR) {
     if (rest == 0xffffffff) {
       printf("%s: リース期間は無期限です.\n", ifname);
     } else {
