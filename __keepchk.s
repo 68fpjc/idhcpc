@@ -1,24 +1,25 @@
-* SPDX-License-Identifier: 0BSD
+/* SPDX-License-Identifier: 0BSD */
 
-		.xref	keepchk
+/* ================================================================
+ *
+ *	int keepchk_wrapper(const struct dos_mep *pme, const size_t offset,
+ *			    struct dos_mep **ppmep)
+ *
+ * ================================================================ */
+	.globl keepchk_wrapper
+	.type keepchk_wrapper,@function
+	.text
+	.even
 
-		.text
-		.even
+/* int keepchk_wrapper(const struct dos_mep *, size_t, struct dos_mep **); */
+keepchk_wrapper:
+	move.l (%sp)+,%a1
+	jsr keepchk
+	move.l %a1,-(%sp)
+	move.l 12(%sp),%a1
+	move.l %a0,(%a1)
+	ext.w %d0
+	ext.l %d0
+	rts
 
-; ================================================================
-;
-;	int _keepchk(const struct _mep *pme, const size_t offset, struct _mep **ppmep)
-;
-; ================================================================
-__keepchk::
-		movea.l	(sp)+,a1
-		jbsr	keepchk
-		pea.l	(a1)
-		move.l	12(sp),a1
-		move.l	a0,(a1)
-		ext.w	d0
-		ext.l	d0
-		rts
-
-		.end
-
+	.size keepchk_wrapper,.-keepchk_wrapper

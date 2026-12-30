@@ -104,58 +104,11 @@ en0: コンフィギュレーション情報を破棄しました.
 
 ## ソースコードからのビルド
 
-### [xdev68k](https://github.com/yosshin4004/xdev68k) の場合
-
-```
-make
-```
-
-事前にヘッダファイルとライブラリファイルを下記のように配置してください (xdev68k 標準の XC 環境ではなく、LIBC を使用します) 。
-
--   [LIBC 1.1.32A ぱっち ＤＯＮ版 その４](http://retropc.net/x68000/software/develop/lib/libcdon/) → 下記 `libc` ディレクトリに配置
--   [TCPPACKB](http://retropc.net/x68000/software/internet/kg/tcppackb/) → 下記 `misc` ディレクトリに配置
-
-```
-xdev68k/
-│
-├ include/
-│	│	ヘッダファイル
-│	├ libc/
-│	│
-│	└ misc/
-│
-└ lib/
-	│	ライブラリファイル
-	├ libc/
-	│
-	└ misc/
-```
-
-### X68000 実機 or エミュレータ環境の場合
-
-```
-make -f makefile.x68
-```
-
-xdev68k の場合と同様、LIBC と TCPPACKB が必要です。事前にヘッダファイルとライブラリファイルをそれぞれ、環境変数 `include` および `lib` の指すディレクトリに配置してください。
-
-エミュレータ環境に下記をインストールし、ビルドが (とりあえず) 通ることを確認しています。
-
--   [GNU Make](https://github.com/kg68k/gnu-make-human68k)
--   [真里子版 GCC](http://retropc.net/x68000/software/develop/c/gcc_mariko/)
--   [LIBC 1.1.32A ぱっち ＤＯＮ版 その４](http://retropc.net/x68000/software/develop/lib/libcdon/)
--   [libgnu](https://www.vector.co.jp/soft/x68/prog/se023312.html)
--   [GCC2](http://retropc.net/x68000/software/develop/c/gcc2/) に収録されている libgcc.a
--   [HAS060.X](http://retropc.net/x68000/software/develop/as/has060/)
--   [HLK evolution](https://github.com/kg68k/hlk-ev)
-
-## バイナリ配布
-
-idhcpc のビルド済みバイナリは xdev68k でビルドしたものです。
+X68000 ではビルドできません。 [elf2x68k](https://github.com/yunkya2/elf2x68k) が必要です。 makefile のあるディレクトリで `make` してください。
 
 ## ライセンス
 
-ソースコードの `keepchk.s` / `process.h` を除き、 0BSD ライセンスです。詳細は [LICENSE](LICENSE) を参照してください。
+ソースコードの `keepchk.s` / `process.inc` を除き、 0BSD ライセンスです。詳細は [LICENSE](LICENSE) を参照してください。
 
 ### 参考文献
 

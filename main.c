@@ -6,12 +6,12 @@
 
 #include "idhcpc.h"
 
-static char g_title[] =
-    "idhcpc - インチキ DHCP クライアント - version 0.12.1 "
-    "https://github.com/68fpjc\n";
+static char g_title[] = "idhcpc - インチキ DHCP クライアント - version " VERSION
+                        " "
+                        "https://github.com/68fpjc\n";
 
 /**
- * @brief errno に対応したエラーメッセージ
+ * @brief dherrno に対応したエラーメッセージ
  */
 static char *g_errmes[] = {
     /* NOERROR         */ "",
@@ -25,8 +25,8 @@ static char *g_errmes[] = {
     /* ERR_NOYIADDR    */ "IP アドレスを取得できません.",
     /* ERR_NOLEASETIME */ "リース期間を取得できません.",
     /* ERR_NOSID       */ "DHCP サーバの IP アドレスを取得できません.",
-    /* ERR_NOTKEPT     */ "idpcpc が常駐していません.",
-    /* ERR_ALREADYKEPT */ "idpcpc はすでに常駐しています.",
+    /* ERR_NOTKEPT     */ "idhcpc が常駐していません.",
+    /* ERR_ALREADYKEPT */ "idhcpc はすでに常駐しています.",
 };
 
 static char g_usgmes[] =
@@ -41,7 +41,7 @@ static char g_keepmes[] = "コンフィギュレーションが完了しまし�
 static char g_removemes[] = "コンフィギュレーション情報を破棄しました.\n";
 
 static dherrno print_lease_time(const char *, const int);
-static void put_error(const char *, const int);
+static void put_error(const char *, const dherrno);
 static void printf_with_iface(const char *, const char *);
 
 /**
@@ -71,7 +71,7 @@ int main(int argc, char *argv[]) {
         } else if ((!strcmp(argv[i], "-l")) ||
                    (!strcmp(argv[i], "--print-lease-time"))) {
           lflag = 1;
-        } else if ((!stricmp(argv[i], "-v")) ||
+        } else if ((!strcmp(argv[i], "-v")) ||
                    (!strcmp(argv[i], "--verbose"))) {
           vflag = 1;
         } else {
@@ -99,7 +99,7 @@ int main(int argc, char *argv[]) {
       put_error(ifname, err);
       return EXIT_FAILURE;
     } else {
-      freepr(ifname);
+      idhcp_freepr(ifname);
       printf_with_iface(ifname, g_removemes);
     }
   } else if (lflag) {
@@ -116,7 +116,7 @@ int main(int argc, char *argv[]) {
     } else {
       printf_with_iface(ifname, g_keepmes);
       print_lease_time(ifname, 1);
-      keeppr_and_exit(); /* 常駐終了 */
+      idhcp_keeppr_and_exit(); /* 常駐終了 */
     }
   }
 
@@ -134,7 +134,7 @@ static dherrno print_lease_time(const char *ifname, const int force) {
   int rest, rest_h, rest_m, rest_s;
 
   if ((err = idhcp_get_remaining(ifname, force, &rest)) == NOERROR) {
-    if (rest == 0xffffffff) {
+    if (rest == -1) {
       printf("%s: リース期間は無期限です.\n", ifname);
     } else {
       rest_s = rest % 60;
@@ -151,10 +151,10 @@ static dherrno print_lease_time(const char *ifname, const int force) {
 /**
  * @brief エラーメッセージ表示
  * @param ifname インタフェース名
- * @param errno エラーコード
+ * @param err エラーコード
  */
-static void put_error(const char *ifname, const int errno) {
-  printf("%s: %s\n", ifname, g_errmes[errno]);
+static void put_error(const char *ifname, const dherrno err) {
+  printf("%s: %s\n", ifname, g_errmes[err]);
   fflush(stdout);
 }
 

@@ -2,16 +2,20 @@
 
 #include "idhcpc.h"
 
-#include <stdio.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/dos.h>
 #include <time.h>
 #include <unistd.h>
+#include <x68k/dos.h>
+// clang-format off
+#include <stdio.h>
+#include <network.h>
+// clang-format on
 
 #include "dhcp.h"
-#include "mynetwork.h"
 #include "nwsub.h"
+#include "tsrarea.h"
 
 #define MAGIC_FORMAT "%s idhcpc https://github.com/68fpjc"
 
@@ -21,8 +25,8 @@ typedef struct {
 } udpsockets;
 
 static int initialize(const char *);
-static struct _psp *getpdb(void);
-static struct _mep *getmep(void);
+static struct dos_psp *getpdb(void);
+static struct dos_mep *getmep(void);
 static void *getkeepst(void);
 static int offsetof_idhcpcinfo(void);
 static int getmagicoffset(void);
@@ -31,16 +35,16 @@ static udpsockets create_sockets(void);
 static dherrno prepare_iface(const char *, iface **, dhcp_hw_addr *);
 static dherrno prepare_discover(iface *, udpsockets *, struct sockaddr_in *);
 static dherrno discover_dhcp_server(const int, const dhcp_hw_addr *,
-                                  const udpsockets *, unsigned long *,
-                                  unsigned long *, struct sockaddr_in *);
+                                    const udpsockets *, unsigned long *,
+                                    unsigned long *, struct sockaddr_in *);
 static dherrno request_to_dhcp_server(const int, const dhcp_hw_addr *,
-                                    const udpsockets *, const unsigned long,
-                                    const unsigned long, struct sockaddr_in *,
-                                    iface *);
+                                      const udpsockets *, const unsigned long,
+                                      const unsigned long, struct sockaddr_in *,
+                                      iface *);
 static dherrno send_and_receive(const int, const dhcp_hw_addr *,
-                              const udpsockets *, const unsigned long,
-                              const unsigned long, const int, dhcp_msg *,
-                              struct sockaddr_in *);
+                                const udpsockets *, const unsigned long,
+                                const unsigned long, const int, dhcp_msg *,
+                                struct sockaddr_in *);
 static dherrno fill_idhcpcinfo(unsigned long *, char *, dhcp_msg *);
 static dherrno release_config(const int, iface *, dhcp_hw_addr *, udpsockets *);
 static void close_sockets(udpsockets *);
@@ -61,7 +65,9 @@ static void keeped(void) {}
  * @brief 常駐終了
  * @param ifname インタフェース名
  */
-void keeppr_and_exit(void) { _dos_keeppr(getkeepsize(), 0); }
+void idhcp_keeppr_and_exit(void) {  //
+  _dos_keeppr(getkeepsize(), 0);
+}
 
 /**
  * @brief 常駐解除
@@ -69,14 +75,15 @@ void keeppr_and_exit(void) { _dos_keeppr(getkeepsize(), 0); }
  * @return 0: 成功
  * @remark 常駐していない場合は何もしない
  */
-int freepr(const char *ifname) {
+int idhcp_freepr(const char *ifname) {
   return initialize(ifname)
-             ? _dos_mfree((void *)((int)g_pidhcpcinfo - sizeof(struct _psp)))
+             ? _dos_mfree((void *)((int)g_pidhcpcinfo - offsetof_idhcpcinfo() -
+                                   sizeof(struct dos_psp)))
              : -1;
 }
 
 /**
- * @brief 常駐処理
+ * @brief DHCP リース取得処理
  * @param verbose 非 0 でバーボーズモード
  * @param ifname インタフェース名
  * @return エラーコード
@@ -99,12 +106,12 @@ dherrno idhcp_request(const int verbose, const char *ifname) {
 
       g_pidhcpcinfo->startat = time(NULL); /* 起動日時 */
 
-      (!0) &&
-          ((err = prepare_discover(piface, &sockets, &inaddr_s)) == NOERROR) &&
+      if (((err = prepare_discover(piface, &sockets, &inaddr_s)) == NOERROR) &&
           ((err = discover_dhcp_server(verbose, &hwaddr, &sockets, &me, &server,
-                                       &inaddr_s)) == NOERROR) &&
-          ((err = request_to_dhcp_server(verbose, &hwaddr, &sockets, me, server,
-                                         &inaddr_s, piface)) == NOERROR);
+                                       &inaddr_s)) == NOERROR)) {
+        err = request_to_dhcp_server(verbose, &hwaddr, &sockets, me, server,
+                                     &inaddr_s, piface);
+      }
       close_sockets(&sockets);
     }
   }
@@ -112,7 +119,7 @@ dherrno idhcp_request(const int verbose, const char *ifname) {
 }
 
 /**
- * @brief 常駐解除処理
+ * @brief DHCP リース解放処理
  * @param verbose 非 0 でバーボーズモード
  * @param ifname インタフェース名
  * @return エラーコード
@@ -148,7 +155,8 @@ dherrno idhcp_release(const int verbose, const char *ifname) {
  * @param[out] pleasetime 残りリース期間格納域. 無期限の場合は -1 が格納される
  * @return エラーコード
  */
-dherrno idhcp_get_remaining(const char *ifname, const int force, int *pleasetime) {
+dherrno idhcp_get_remaining(const char *ifname, const int force,
+                            int *pleasetime) {
   dherrno err;
 
   if (!initialize(ifname) && !force) {
@@ -184,16 +192,17 @@ static int initialize(const char *ifname) {
     snprintf(g_idhcpcinfo.magic, sizeof(g_idhcpcinfo.magic), MAGIC_FORMAT,
              g_idhcpcinfo.ifname);
     {
-      extern int _keepchk(const struct _mep *, const size_t, struct _mep **);
+      extern int keepchk_wrapper(const struct dos_mep *, const size_t,
+                                 struct dos_mep **);
 
-      struct _mep *pmep;
+      struct dos_mep *pmep;
 
-      kept = _keepchk(getmep(), getmagicoffset(), &pmep);
+      kept = keepchk_wrapper(getmep(), getmagicoffset(), &pmep);
 
       g_pidhcpcinfo = /* 常駐している場合は常駐プロセスへのポインタ、そうでない場合は現プロセスへのポインタをセットする
                        */
-          (idhcpcinfo *)((int)pmep + sizeof(struct _mep) + sizeof(struct _psp) +
-                         offsetof_idhcpcinfo());
+          (idhcpcinfo *)((int)pmep + sizeof(struct dos_mep) +
+                         sizeof(struct dos_psp) + offsetof_idhcpcinfo());
     }
     initialized = 1;
   }
@@ -204,8 +213,8 @@ static int initialize(const char *ifname) {
  * @brief DOS _GETPDB の結果を返す
  * @return DOS _GETPDB の結果
  */
-static struct _psp *getpdb(void) {
-  static struct _psp *ppsp = NULL;
+static struct dos_psp *getpdb(void) {
+  static struct dos_psp *ppsp = NULL;
   if (ppsp == NULL) {
     ppsp = _dos_getpdb();
   }
@@ -216,10 +225,10 @@ static struct _psp *getpdb(void) {
  * @brief 現プロセスのメモリ管理ポインタを返す
  * @return 現プロセスのメモリ管理ポインタ
  */
-static struct _mep *getmep(void) {
-  static struct _mep *pmep = NULL;
+static struct dos_mep *getmep(void) {
+  static struct dos_mep *pmep = NULL;
   if (pmep == NULL) {
-    pmep = (struct _mep *)((int)getpdb() - sizeof(struct _mep));
+    pmep = (struct dos_mep *)((int)getpdb() - sizeof(struct dos_mep));
   }
   return pmep;
 }
@@ -229,7 +238,7 @@ static struct _mep *getmep(void) {
  * @return 現在のプログラム先頭アドレス
  */
 static void *getkeepst(void) {
-  return (void *)((int)getpdb() + sizeof(struct _psp));
+  return (void *)((int)getpdb() + sizeof(struct dos_psp));
 }
 
 /**
@@ -256,7 +265,9 @@ static int getmagicoffset(void) {
  * @brief 常駐サイズを返す
  * @return 常駐サイズ
  */
-static int getkeepsize(void) { return (int)&keeped - (int)getkeepst(); }
+static int getkeepsize(void) {  //
+  return (int)&keeped - (int)getkeepst();
+}
 
 /**
  * @brief udpsockets 構造体の初期値を返す
@@ -277,7 +288,7 @@ static udpsockets create_sockets(void) {
  * @return エラーコード
  */
 static dherrno prepare_iface(const char *ifname, iface **ppiface,
-                           dhcp_hw_addr *phwaddr) {
+                             dhcp_hw_addr *phwaddr) {
   if (_get_version() < 0) {
     return ERR_NODEVICE;
   }
@@ -301,7 +312,7 @@ static dherrno prepare_iface(const char *ifname, iface **ppiface,
  * @return エラーコード
  */
 static dherrno prepare_discover(iface *piface, udpsockets *psockets,
-                              struct sockaddr_in *pinaddr_s) {
+                                struct sockaddr_in *pinaddr_s) {
   /* INIT 時のネットワークインタフェース設定 */
   iface_when_discover(piface);
 
@@ -337,10 +348,10 @@ static dherrno prepare_discover(iface *piface, udpsockets *psockets,
  * @return エラーコード
  */
 static dherrno discover_dhcp_server(const int verbose,
-                                  const dhcp_hw_addr *phwaddr,
-                                  const udpsockets *psockets,
-                                  unsigned long *pme, unsigned long *pserver,
-                                  struct sockaddr_in *pinaddr_s) {
+                                    const dhcp_hw_addr *phwaddr,
+                                    const udpsockets *psockets,
+                                    unsigned long *pme, unsigned long *pserver,
+                                    struct sockaddr_in *pinaddr_s) {
   dherrno err;
   dhcp_msg msg;
 
@@ -411,10 +422,11 @@ static dherrno request_to_dhcp_server(
  * @return エラーコード
  */
 static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
-                              const udpsockets *psockets,
-                              const unsigned long me,
-                              const unsigned long server, const int msgtype_s,
-                              dhcp_msg *prmsg, struct sockaddr_in *pinaddr_s) {
+                                const udpsockets *psockets,
+                                const unsigned long me,
+                                const unsigned long server, const int msgtype_s,
+                                dhcp_msg *prmsg,
+                                struct sockaddr_in *pinaddr_s) {
   dhcp_msg smsg; /* DHCP メッセージバッファ (送信用) */
   struct sockaddr_in inaddr_r;
   unsigned char msgtype_r; /* 受信データのメッセージタイプ */
@@ -450,10 +462,8 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
       printf("DHCP サーバポート (67) へ送信中 ...\n");
       fflush(stdout);
     }
-    sendto(psockets->s, (char *)&smsg, sizeof(smsg), 0, (char *)pinaddr_s,
-           sizeof(*pinaddr_s));
-    /* while (socklen(g_sock_s, 1)) ;*/ /* 送信完了待ち */
-
+    sendto(psockets->s, (char *)&smsg, sizeof(smsg), 0,
+           (struct sockaddr *)pinaddr_s, sizeof(*pinaddr_s));
     /* メッセージ受信処理 */
     if (verbose) {
       printf(
@@ -468,21 +478,24 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
       int interval = 500;
 
       do {
-        if (socklen(psockets->r, 0) == 0) {
-          if (verbose) { /* インチキプログレス表示 */
-            printf(".");
-            fflush(stdout);
+        {
+          struct pollfd pollfd = {.fd = psockets->r, .events = POLLIN};
+          if (poll(&pollfd, 1, 0) == 0) {
+            if (verbose) { /* インチキプログレス表示 */
+              printf(".");
+              fflush(stdout);
+            }
+            if (rest < interval) {
+              interval = rest;
+            }
+            msleep(interval); /* 少し待つ */
+            continue;
           }
-          if (rest < interval) {
-            interval = rest;
-          }
-          msleep(interval); /* 少し待つ */
-          continue;
         }
         {
-          int len = sizeof(inaddr_r);
+          socklen_t len = sizeof(inaddr_r);
           recvfrom(psockets->r, (char *)prmsg, sizeof(*prmsg), 0,
-                   (char *)&inaddr_r, &len);
+                   (struct sockaddr *)&inaddr_r, &len);
         }
         if (!dhcp_isreply(prmsg, xid, &msgtype_r)) continue;
         if (msgtype_s == DHCPDISCOVER) {
@@ -526,7 +539,7 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
  * @return エラーコード
  */
 static dherrno fill_idhcpcinfo(unsigned long *pmask, char *pdomain,
-                             dhcp_msg *pmsg) {
+                               dhcp_msg *pmsg) {
   if ((g_pidhcpcinfo->me = dhcp_get_yiaddr(pmsg)) == 0) { /* 要求 IP アドレス */
     return ERR_NOYIADDR;
   }
@@ -567,7 +580,7 @@ static dherrno fill_idhcpcinfo(unsigned long *pmask, char *pdomain,
  * @return エラーコード
  */
 static dherrno release_config(const int verbose, iface *piface,
-                            dhcp_hw_addr *phwaddr, udpsockets *psockets) {
+                              dhcp_hw_addr *phwaddr, udpsockets *psockets) {
   dhcp_msg msg; /* DHCP メッセージバッファ */
   struct sockaddr_in inaddr_s;
 
@@ -589,8 +602,8 @@ static dherrno release_config(const int verbose, iface *piface,
     printf("DHCP サーバポート (67) へ送信中 ...\n");
     fflush(stdout);
   }
-  sendto(psockets->s, (char *)&msg, sizeof(msg), 0, (char *)&inaddr_s,
-         sizeof(inaddr_s));
+  sendto(psockets->s, (char *)&msg, sizeof(msg), 0,
+         (struct sockaddr *)&inaddr_s, sizeof(inaddr_s));
   msleep(500); /* 少し待つ */
   iface_when_release(piface);
 
@@ -603,11 +616,11 @@ static dherrno release_config(const int verbose, iface *piface,
  */
 static void close_sockets(udpsockets *psockets) {
   if (psockets->s != -1) {
-    close_s(psockets->s);
+    close(psockets->s);
     psockets->s = -1;
   }
   if (psockets->r != -1) {
-    close_s(psockets->r);
+    close(psockets->r);
     psockets->r = -1;
   }
 }

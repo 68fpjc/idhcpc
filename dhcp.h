@@ -31,7 +31,7 @@ typedef struct tagdhcp_msg {
 #define IPADDR(n1, n2, n3, n4) ((n1 << 24) | (n2 << 16) | (n3 << 8) | n4)
 
 #define DHCP_LIMITEDBCAST \
-  IPADDR(255, 255, 255, 255) /* ブロードキャストアドレス */
+  IPADDR(255, 255, 255, 255)                     /* ブロードキャストアドレス */
 #define DHCP_MAGICCOOKIE IPADDR(99, 130, 83, 99) /* magic cookie */
 
 #define DHCP_BCAST 0x8000
@@ -54,6 +54,7 @@ typedef struct tagdhcp_msg {
 #define DHCP_HOSTNAME 12
 #define DHCP_BOOTSIZE 13
 #define DHCP_DOMAINNAME 15
+#define DHCP_BROADCASTADDR 28
 #define DHCP_REQIPADDR 50
 #define DHCP_LEASETIME 51
 #define DHCP_MSGTYPE 53

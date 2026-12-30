@@ -1,118 +1,102 @@
-# この makefile は、msys や cygwin などの Unix 互換環境上で利用することを想定している。
-# ビルドには xdev68k が必要。
-# https://github.com/yosshin4004/xdev68k
+PROGRAM = idhcpc
+VERSION = 0.12.1
 
-# 必要な環境変数が定義されていることを確認する。
-ifndef XDEV68K_DIR
-	$(error ERROR : XDEV68K_DIR is not defined.)
+# ビルド成果物の設定
+TARGET = $(PROGRAM).x
+MAP = $(PROGRAM).map
+BUILD_DIR = _build/idhcpc
+
+# クロスコンパイル環境の設定
+CROSS = m68k-xelf-
+CC = $(CROSS)gcc
+AS = $(CROSS)as
+LD = $(CROSS)gcc
+
+# TCPPACKB の設定
+TCPPACKB_URL = http://retropc.net/x68000/software/internet/kg/tcppackb/TCPPACKB.LZH
+TCPPACKB_DIR = _build/tcppackb
+TCPPACKB_ARCHIVE = $(TCPPACKB_DIR)/TCPPACKB.LZH
+TCPPACKB_INCLUDE_DIR = $(TCPPACKB_DIR)/include
+TCPPACKB_LIB_DIR = $(TCPPACKB_DIR)/lib
+TCPPACKB_LIB = $(TCPPACKB_LIB_DIR)/libnetwork.a
+TCPPACKB_ELF_LIB = $(TCPPACKB_LIB_DIR)/libnetwork.elf.a
+
+UNLHA = unlha.py
+X68K2ELF = x68k2elf.py
+CLANG_FORMAT = clang-format
+
+# コンパイルオプション
+CFLAGS_COMMON = -m68000 -Wall -Wextra -MMD -MP -D_GNU_SOURCE \
+	-DVERSION=\"$(VERSION)\" \
+	-I$(TCPPACKB_INCLUDE_DIR)
+ifdef RELEASE_BUILD
+  CFLAGS = $(CFLAGS_COMMON) -O3
+else
+  CFLAGS = $(CFLAGS_COMMON) -O0 -g
 endif
+ASFLAGS = -m68000 -I.
+LDFLAGS = -m68000 -Wl,-Map,$(MAP) -L$(TCPPACKB_LIB_DIR)
+SOURCES = tsrarea.c idhcpc.c dhcp.c nwsub.c main.c keepchk.s __keepchk.s
+OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(filter %.c,$(SOURCES))) \
+	$(patsubst %.s,$(BUILD_DIR)/%.o,$(filter %.s,$(SOURCES)))
+C_OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(filter %.c,$(SOURCES)))
+LDLIBS = -lsocket $(TCPPACKB_ELF_LIB)
+DEPS = $(patsubst %.o,%.d,$(OBJS))
+FORMAT_SOURCES = $(wildcard *.c *.h)
 
-# デフォルトサフィックスを削除
-.SUFFIXES:
+# ターゲット定義
+.PHONY: all extra_headers clean format veryclean
 
-# ビルド対象の CPU
-CPU = 68000
+# デフォルトターゲット : 実行ファイルのビルド
+all: extra_headers $(TARGET)
 
-# 各種コマンド短縮名
-ATOMIC = perl ${XDEV68K_DIR}/util/atomic.pl
-CXX = ${XDEV68K_DIR}/m68k-toolchain/bin/m68k-elf-g++
-CC = ${XDEV68K_DIR}/m68k-toolchain/bin/m68k-elf-gcc
-GAS2HAS = perl ${XDEV68K_DIR}/util/x68k_gas2has.pl -cpu $(CPU) -inc doscall.inc -inc iocscall.inc
-RUN68 = $(ATOMIC) ${XDEV68K_DIR}/run68/run68
-HAS = $(RUN68) ${XDEV68K_DIR}/x68k_bin/HAS060.X
-HLK = $(RUN68) ${XDEV68K_DIR}/x68k_bin/hlk301.x
+# 実行ファイルのリンク
+$(TARGET): $(OBJS) | $(TCPPACKB_ELF_LIB)
+	$(LD) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-# 最終生成物
-EXECUTABLE = idhcpc.x
-TARGET_FILES = $(EXECUTABLE)
+# Cソースは network.h を必要とする
+$(C_OBJS): | $(TCPPACKB_INCLUDE_DIR)/network.h
 
-# ヘッダ検索パス
-INCLUDE_FLAGS = -I${XDEV68K_DIR}/include/libc -I${XDEV68K_DIR}/include/misc -I${XDEV68K_DIR}/include/xdev68k
+# TCPPACKB のヘッダと ELF ライブラリ
+extra_headers: $(TCPPACKB_INCLUDE_DIR)/network.h $(TCPPACKB_ELF_LIB)
 
+$(TCPPACKB_INCLUDE_DIR)/network.h: | $(TCPPACKB_LIB)
 
-# コンパイルフラグ
-COMMON_FLAGS = -m$(CPU) -Os $(INCLUDE_FLAGS)
-CFLAGS = $(COMMON_FLAGS) -Wno-builtin-declaration-mismatch -fcall-used-d2 -fcall-used-a2 -finput-charset=cp932 -fexec-charset=cp932 -fverbose-asm
-CXXFLAGS = $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
+# TCPPACKB を展開する
+$(TCPPACKB_LIB): | $(TCPPACKB_ARCHIVE)
+	cd $(TCPPACKB_DIR) && $(UNLHA) x TCPPACKB.LZH
 
-# *.c ソースファイル
-# 先頭に tsrarea.c 、次に idhcpc.c
-C_SRCS = tsrarea.c idhcpc.c dhcp.c nwsub.c main.c
+# TCPPACKB をダウンロードする
+$(TCPPACKB_ARCHIVE):
+	mkdir -p $(TCPPACKB_DIR)
+	curl -L --fail --silent --show-error -o $@ $(TCPPACKB_URL)
 
-# *.cpp ソースファイル
-CPP_SRCS =
+# X68000 形式ライブラリを ELF 形式へ変換する
+$(TCPPACKB_ELF_LIB): $(TCPPACKB_LIB)
+	$(X68K2ELF) $< $@
 
-# *.s ソースファイル
-ASM_SRCS = keepchk.s __keepchk.s
+# Cソースのコンパイル
+$(BUILD_DIR)/%.o: %.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
 
-# リンク対象のライブラリファイル
-LIBS =\
-	${XDEV68K_DIR}/lib/libc/libc.a \
-	${XDEV68K_DIR}/lib/libc/libdos.a \
-	${XDEV68K_DIR}/lib/libc/libiocs.a \
-	${XDEV68K_DIR}/lib/misc/libnetwork.a \
-	${XDEV68K_DIR}/lib/m68k_elf/m$(CPU)/libgcc.a \
-	${XDEV68K_DIR}/lib/m68k_elf/m$(CPU)/libstdc++.a \
+# アセンブリソースのアセンブル
+$(BUILD_DIR)/%.o: %.s
+	mkdir -p $(@D)
+	$(AS) $(ASFLAGS) --MD $(@:.o=.d) -o $@ $<
 
-# 中間ファイル生成用ディレクトリ
-INTERMEDIATE_DIR = _build/m$(CPU)
-
-# オブジェクトファイル
-OBJS =	$(addprefix $(INTERMEDIATE_DIR)/,$(patsubst %.c,%.o,$(C_SRCS))) \
-	$(addprefix $(INTERMEDIATE_DIR)/,$(patsubst %.cpp,%.o,$(CPP_SRCS))) \
-	$(addprefix $(INTERMEDIATE_DIR)/,$(patsubst %.s,%.o,$(ASM_SRCS)))
-
-# 依存関係ファイル
-DEPS =	$(addprefix $(INTERMEDIATE_DIR)/,$(patsubst %.c,%.d,$(C_SRCS))) \
-	$(addprefix $(INTERMEDIATE_DIR)/,$(patsubst %.cpp,%.d,$(CPP_SRCS)))
-
-# HLK に入力するリンクリスト
-HLK_LINK_LIST = $(INTERMEDIATE_DIR)/_lk_list.tmp
-
-# デフォルトのターゲット
-all : $(TARGET_FILES)
-
-# 依存関係ファイルの include
+# 依存関係ファイルの取り込み
 -include $(DEPS)
 
-# 中間生成物の削除
-clean :
-	rm -f $(TARGET_FILES)
-	rm -rf $(INTERMEDIATE_DIR)
+# 手動フォーマット
+format:
+	$(CLANG_FORMAT) -i $(FORMAT_SOURCES)
 
-# 実行ファイルの生成
-#	HLK に長いパス文字を与えることは難しい。
-#	回避策としてリンク対象ファイルを $(INTERMEDIATE_DIR) 以下にコピーし、
-#	短い相対パスを用いてリンクを実行させる。
-$(EXECUTABLE) : $(OBJS) $(LIBS)
-	mkdir -p $(INTERMEDIATE_DIR)
-	rm -f $(HLK_LINK_LIST)
-	@for FILENAME in $(OBJS); do\
-		echo $$FILENAME >> $(HLK_LINK_LIST); \
-	done
-	@for FILENAME in $(LIBS); do\
-		cp $$FILENAME $(INTERMEDIATE_DIR)/`basename $$FILENAME`; \
-		echo $(INTERMEDIATE_DIR)/`basename $$FILENAME` >> $(HLK_LINK_LIST); \
-	done
-	$(HLK) -i $(HLK_LINK_LIST) -o $(EXECUTABLE)
+# 中間ファイルの削除
+clean:
+	-rm -f $(TARGET) $(TARGET).elf $(MAP)
+	-rm -rf $(BUILD_DIR)
 
-# *.c ソースのコンパイル
-$(INTERMEDIATE_DIR)/%.o : %.c makefile
-	mkdir -p $(dir $(INTERMEDIATE_DIR)/$*.o)
-	$(CC) -S $(CFLAGS) -o $(INTERMEDIATE_DIR)/$*.m68k-gas.s -MT $(INTERMEDIATE_DIR)/$*.o -MD -MP -MF $(INTERMEDIATE_DIR)/$*.d $<
-	$(GAS2HAS) -i $(INTERMEDIATE_DIR)/$*.m68k-gas.s -o $(INTERMEDIATE_DIR)/$*.s
-	rm -f $(INTERMEDIATE_DIR)/$*.m68k-gas.s
-	$(HAS) -e -u -w0 $(INCLUDE_FLAGS) $(INTERMEDIATE_DIR)/$*.s -o $(INTERMEDIATE_DIR)/$*.o
-
-# *.cpp ソースのコンパイル
-$(INTERMEDIATE_DIR)/%.o : %.cpp makefile
-	mkdir -p $(dir $(INTERMEDIATE_DIR)/$*.o)
-	$(CXX) -S $(CXXFLAGS) -o $(INTERMEDIATE_DIR)/$*.m68k-gas.s -MT $(INTERMEDIATE_DIR)/$*.o -MD -MP -MF $(INTERMEDIATE_DIR)/$*.d $<
-	$(GAS2HAS) -i $(INTERMEDIATE_DIR)/$*.m68k-gas.s -o $(INTERMEDIATE_DIR)/$*.s
-	rm -f $(INTERMEDIATE_DIR)/$*.m68k-gas.s
-	$(HAS) -e -u -w0 $(INCLUDE_FLAGS) $(INTERMEDIATE_DIR)/$*.s -o $(INTERMEDIATE_DIR)/$*.o
-
-# *.s ソースのアセンブル
-$(INTERMEDIATE_DIR)/%.o : %.s makefile
-	mkdir -p $(dir $(INTERMEDIATE_DIR)/$*.o)
-	$(HAS) -e -u -w0 $(INCLUDE_FLAGS) $*.s -o $(INTERMEDIATE_DIR)/$*.o
+# TCPPACKB を含む完全クリーン
+veryclean: clean
+	-rm -rf $(TCPPACKB_DIR)

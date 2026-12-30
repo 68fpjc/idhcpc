@@ -2,9 +2,11 @@
 
 #include "dhcp.h"
 
+#include <arpa/inet.h>
+#include <stdio.h>
 #include <string.h>
 
-#include "mynetwork.h"
+#define IPADDRSTR(addr) inet_ntoa((struct in_addr){htonl(addr)})
 
 static unsigned char *dhcp_msg_common(const dhcp_hw_addr *, const unsigned long,
                                       const unsigned short, const unsigned char,
@@ -167,6 +169,26 @@ static unsigned char *dhcp_msg_common(const dhcp_hw_addr *phwaddr,
 }
 
 /**
+ * @brief DHCP メッセージにホスト名オプションを追加する
+ * @param hostname ホスト名
+ * @param[out] p オプション追加開始アドレス
+ * @return
+ */
+
+static unsigned char *dhcp_opt_hostname(const char *hostname,
+                                        unsigned char *p) {
+  int len = strlen(hostname);
+  if (hostname && len > 0) {
+    *p++ = DHCP_HOSTNAME;
+    *p++ = (unsigned char)len;
+    memcpy(p, hostname, len);
+    p += len;
+  }
+
+  return p;
+}
+
+/**
  * @brief DHCP メッセージのオプション部から指定のアイテムを探す
  * @param pmsg メッセージバッファ
  * @param item item type
@@ -189,7 +211,7 @@ unsigned char *dhcp_searchfromopt(const dhcp_msg *pmsg,
     p += 1 + *p;
   }
 
-  return (char *)p;
+  return (unsigned char *)p;
 }
 
 /**
@@ -349,7 +371,7 @@ void dhcp_print(const dhcp_msg *pmsg) {
   const unsigned char *p;
   unsigned char itemtype;
   int msglen;
-  unsigned char buf[255 + 1];
+  char buf[255 + 1];
 
   printf("==== DHCP message start ====\n");
   {
@@ -367,10 +389,10 @@ void dhcp_print(const dhcp_msg *pmsg) {
     }
     printf("operation: %d (%s)\n", pmsg->h.op, s);
   }
-  printf("client IP addr: %-15s ", n2a_ipaddr(pmsg->h.ciaddr, buf));
-  printf("your IP addr:   %s\n", n2a_ipaddr(pmsg->h.yiaddr, buf));
-  printf("server IP addr: %-15s ", n2a_ipaddr(pmsg->h.siaddr, buf));
-  printf("router IP addr: %s\n", n2a_ipaddr(pmsg->h.giaddr, buf));
+  printf("client IP addr: %-15s ", IPADDRSTR(pmsg->h.ciaddr));
+  printf("your IP addr:   %s\n", IPADDRSTR(pmsg->h.yiaddr));
+  printf("server IP addr: %-15s ", IPADDRSTR(pmsg->h.siaddr));
+  printf("router IP addr: %s\n", IPADDRSTR(pmsg->h.giaddr));
   printf("flag: 0x%04x%s transaction ID: 0x%08x\n", ntohs(pmsg->h.flags),
          (ntohs(pmsg->h.flags) & 0x8000) ? "(broadcast)" : "",
          (unsigned int)ntohl(pmsg->h.xid));
@@ -384,58 +406,62 @@ void dhcp_print(const dhcp_msg *pmsg) {
     switch (itemtype) {
       case DHCP_SUBNETMASK:
         printf("\t%02d (DHCP_SUBNETMASK): %s\n", DHCP_SUBNETMASK,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_GATEWAY:
         printf("\t%02d (DHCP_GATEWAY): %s\n", DHCP_GATEWAY,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_TIMESVR:
         printf("\t%02d (DHCP_TIMESVR): %s\n", DHCP_TIMESVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_IEN116SVR:
         printf("\t%02d (DHCP_IEN116SVR): %s\n", DHCP_IEN116SVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_DOMAINSVR:
         printf("\t%02d (DHCP_DOMAINSVR): %s\n", DHCP_DOMAINSVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_LOGSVR:
         printf("\t%02d (DHCP_LOGSVR): %s\n", DHCP_LOGSVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_QUOTESVR:
         printf("\t%02d (DHCP_QUOTESVR): %s\n", DHCP_QUOTESVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_LPRSVR:
         printf("\t%02d (DHCP_LPRSVR): %s\n", DHCP_LPRSVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_IMRESSSVR:
         printf("\t%02d (DHCP_IMRESSSVR): %s\n", DHCP_IMRESSSVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_RLPSVR:
         printf("\t%02d (DHCP_RLPSVR): %s\n", DHCP_RLPSVR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_HOSTNAME:
-        strncpy(buf, p, msglen);
+        strncpy((char *)buf, (const char *)p, msglen);
         printf("\t%02d (DHCP_HOSTNAME): %s\n", DHCP_HOSTNAME, buf);
         break;
       case DHCP_BOOTSIZE:
         printf("\t%02d (DHCP_BOOTSIZE): %s\n", DHCP_BOOTSIZE, "");
         break;
       case DHCP_DOMAINNAME:
-        strncpy(buf, p, msglen);
+        strncpy((char *)buf, (const char *)p, msglen);
         printf("\t%02d (DHCP_DOMAINNAME): %s\n", DHCP_DOMAINNAME, buf);
+        break;
+      case DHCP_BROADCASTADDR:
+        printf("\t%02d (DHCP_BROADCASTADDR): %s\n", DHCP_BROADCASTADDR,
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_REQIPADDR:
         printf("\t%02d (DHCP_REQIPADDR): %s\n", DHCP_REQIPADDR,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_LEASETIME:
         printf("\t%02d (DHCP_LEASETIME): %u sec.\n", DHCP_LEASETIME,
@@ -479,7 +505,7 @@ void dhcp_print(const dhcp_msg *pmsg) {
         break;
       case DHCP_SERVERID:
         printf("\t%02d (DHCP_SERVERID): %s\n", DHCP_SERVERID,
-               n2a_ipaddr((long)IPADDR(p[0], p[1], p[2], p[3]), buf));
+               IPADDRSTR((long)IPADDR(p[0], p[1], p[2], p[3])));
         break;
       case DHCP_MAXMSG:
         printf("\t%02d (DHCP_MAXMSG): %u octets\n", DHCP_MAXMSG,
@@ -493,8 +519,14 @@ void dhcp_print(const dhcp_msg *pmsg) {
         printf("\t%02d (DHCP_REBINDTIME): %u sec.\n", DHCP_REBINDTIME,
                (unsigned int)ntohl(IPADDR(p[0], p[1], p[2], p[3])));
         break;
-      case DHCP_CLIENTID:
-        printf("\t%02d (DHCP_CLIENTID):", DHCP_CLIENTID);
+      default:
+        if (itemtype == DHCP_PARAMLIST) {
+          printf("\t%02d (DHCP_PARAMLIST):", DHCP_PARAMLIST);
+        } else if (itemtype == DHCP_CLIENTID) {
+          printf("\t%02d (DHCP_CLIENTID):", DHCP_CLIENTID);
+        } else {
+          printf("\t%02d (unknown):", itemtype);
+        }
         {
           int i;
           for (i = 0; i < msglen; i++) {
@@ -502,9 +534,6 @@ void dhcp_print(const dhcp_msg *pmsg) {
           }
         }
         printf("\n");
-        break;
-      default:
-        printf("\t%02d (unknown)\n", itemtype);
         break;
     }
     p += msglen;

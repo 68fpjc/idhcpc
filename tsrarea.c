@@ -1,8 +1,5 @@
 /* SPDX-License-Identifier: 0BSD */
 
-#include "idhcpc.h"
+#include "tsrarea.h"
 
-#ifndef __MARIKO_CC__
-__attribute__((section(".text")))
-#endif
-idhcpcinfo g_idhcpcinfo = {0};
+__attribute__((section(".text"))) idhcpcinfo g_idhcpcinfo = {0};
