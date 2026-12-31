@@ -85,10 +85,10 @@ typedef struct tagdhcp_hw_addr {
 
 /* prototype */
 void dhcp_make_dhcpdiscover(const dhcp_hw_addr *, const unsigned long,
-                            const unsigned short, dhcp_msg *);
+                            const unsigned short, const char *, dhcp_msg *);
 void dhcp_make_dhcprequest(const dhcp_hw_addr *, const unsigned long,
                            const unsigned long, const unsigned long,
-                           const unsigned short, dhcp_msg *);
+                           const unsigned short, const char *, dhcp_msg *);
 void dhcp_make_dhcprelease(const dhcp_hw_addr *, const unsigned long,
                            const unsigned long, const unsigned long,
                            dhcp_msg *);

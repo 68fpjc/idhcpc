@@ -26,9 +26,10 @@ int idhcp_freepr(const char *);
  * @brief DHCP リース取得処理
  * @param verbose 非 0 でバーボーズモード
  * @param ifname インタフェース名
+ * @param hostname ホスト名
  * @return エラーコード
  */
-dherrno idhcp_request(const int, const char *);
+dherrno idhcp_request(const int, const char *, const char *);
 dherrno idhcp_release(const int, const char *);
 dherrno idhcp_get_remaining(const char *, const int, int *);
 

@@ -17,6 +17,7 @@ typedef struct {
   unsigned long gateway;          /* デフォルトゲートウェイ */
   unsigned long dns[256 / 4 - 1]; /* DNS サーバアドレス */
   char ifname[9];                 /* インタフェース名 */
+  char hostname[256];             /* ホスト名 */
 } idhcpcinfo;
 
 #endif /* TSRAREA_H */

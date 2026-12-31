@@ -11,6 +11,7 @@
 static unsigned char *dhcp_msg_common(const dhcp_hw_addr *, const unsigned long,
                                       const unsigned short, const unsigned char,
                                       dhcp_msg *);
+static unsigned char *dhcp_opt_hostname(const char *, unsigned char *);
 
 /**
  * @brief DHCPDISCOVER メッセージ作成
@@ -21,7 +22,7 @@ static unsigned char *dhcp_msg_common(const dhcp_hw_addr *, const unsigned long,
  */
 void dhcp_make_dhcpdiscover(const dhcp_hw_addr *phwaddr,
                             const unsigned long xid, const unsigned short secs,
-                            dhcp_msg *pmsg) {
+                            const char *hostname, dhcp_msg *pmsg) {
   unsigned char *p;
 
   p = dhcp_msg_common(phwaddr, xid, secs, DHCPDISCOVER, pmsg); /* 共通部 */
@@ -36,6 +37,8 @@ void dhcp_make_dhcpdiscover(const dhcp_hw_addr *phwaddr,
     memcpy(p, &tmp, 2);
     p += 2;
   }
+
+  p = dhcp_opt_hostname(hostname, p);
 
   /* おしまい */
   *p = DHCP_END;
@@ -53,7 +56,7 @@ void dhcp_make_dhcpdiscover(const dhcp_hw_addr *phwaddr,
 void dhcp_make_dhcprequest(const dhcp_hw_addr *phwaddr,
                            const unsigned long yiaddr, const unsigned long sid,
                            const unsigned long xid, const unsigned short secs,
-                           dhcp_msg *pmsg) {
+                           const char *hostname, dhcp_msg *pmsg) {
   unsigned char *p;
 
   p = dhcp_msg_common(phwaddr, xid, secs, DHCPREQUEST, pmsg); /* 共通部 */
@@ -89,6 +92,8 @@ void dhcp_make_dhcprequest(const dhcp_hw_addr *phwaddr,
   *p++ = DHCP_LEASETIME;
   *p++ = DHCP_RENEWTIME;
   *p++ = DHCP_REBINDTIME;
+
+  p = dhcp_opt_hostname(hostname, p);
 
   /* おしまい */
   *p = DHCP_END;
@@ -177,8 +182,9 @@ static unsigned char *dhcp_msg_common(const dhcp_hw_addr *phwaddr,
 
 static unsigned char *dhcp_opt_hostname(const char *hostname,
                                         unsigned char *p) {
-  int len = strlen(hostname);
-  if (hostname && len > 0) {
+  size_t len;
+
+  if (hostname && (len = strlen(hostname)) > 0) {
     *p++ = DHCP_HOSTNAME;
     *p++ = (unsigned char)len;
     memcpy(p, hostname, len);

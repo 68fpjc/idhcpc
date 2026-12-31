@@ -17,6 +17,7 @@ idhcpc.x を、環境変数 `path` の指すディレクトリへコピーして
 idhcpc - インチキ DHCP クライアント - version 0.xx.x https://github.com/68fpjc
 Usage: idhcpc [options] [インタフェース名]
 Options:
+        -h, --hostname NAME     DHCP に通知するホスト名
         -r, --release           コンフィギュレーション情報を破棄する
         -l, --print-lease-time  残りリース期間を表示する
         -v, --verbose           詳細表示モード
@@ -35,6 +36,14 @@ idhcpc
 DHCP サーバからの応答がない場合はリトライを 4 回行い、それでも応答がない場合はエラー終了します。
 
 コマンドライン引数でインタフェースを指定できます。省略時は `en0` が指定されたものと見做します。
+
+```
+idhcpc --hostname x68000
+```
+
+`--hostname` (`-h`) を指定すると、DHCPDISCOVER と DHCPREQUEST にホスト名を通知します。
+ホスト名は 255 バイト以内で指定してください。常駐解除時の DHCPRELEASE ではホスト名を
+通知しません。`--release` または `--print-lease-time` と同時には指定できません。
 
 ```
 idhcpc -l

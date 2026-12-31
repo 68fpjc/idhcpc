@@ -28,15 +28,16 @@ static dherrno prepare_iface(const char *, iface **, dhcp_hw_addr *);
 static dherrno prepare_discover(iface *, udpsockets *, struct sockaddr_in *);
 static dherrno discover_dhcp_server(const int, const dhcp_hw_addr *,
                                     const udpsockets *, unsigned long *,
-                                    unsigned long *, struct sockaddr_in *);
+                                    unsigned long *, struct sockaddr_in *,
+                                    const char *);
 static dherrno request_to_dhcp_server(const int, const dhcp_hw_addr *,
                                       const udpsockets *, const unsigned long,
                                       const unsigned long, struct sockaddr_in *,
-                                      iface *);
+                                      iface *, const char *);
 static dherrno send_and_receive(const int, const dhcp_hw_addr *,
                                 const udpsockets *, const unsigned long,
                                 const unsigned long, const int, dhcp_msg *,
-                                struct sockaddr_in *);
+                                struct sockaddr_in *, const char *);
 static dherrno fill_idhcpcinfo(unsigned long *, char *, dhcp_msg *);
 static dherrno release_config(const int, iface *, dhcp_hw_addr *, udpsockets *);
 static void close_sockets(udpsockets *);
@@ -76,7 +77,8 @@ int idhcp_freepr(const char *ifname) {
  * @param ifname インタフェース名
  * @return エラーコード
  */
-dherrno idhcp_request(const int verbose, const char *ifname) {
+dherrno idhcp_request(const int verbose, const char *ifname,
+                      const char *hostname) {
   dherrno err;
   int initialized = initialize(ifname);
 
@@ -87,6 +89,10 @@ dherrno idhcp_request(const int verbose, const char *ifname) {
   } else {
     iface *piface;
     dhcp_hw_addr hwaddr;
+
+    strncpy(g_pidhcpcinfo->hostname, hostname,
+            sizeof(g_pidhcpcinfo->hostname) - 1);
+    g_pidhcpcinfo->hostname[sizeof(g_pidhcpcinfo->hostname) - 1] = '\0';
 
     if ((err = prepare_iface(g_pidhcpcinfo->ifname, &piface, &hwaddr)) ==
         NOERROR) {
@@ -99,9 +105,11 @@ dherrno idhcp_request(const int verbose, const char *ifname) {
 
       if (((err = prepare_discover(piface, &sockets, &inaddr_s)) == NOERROR) &&
           ((err = discover_dhcp_server(verbose, &hwaddr, &sockets, &me, &server,
-                                       &inaddr_s)) == NOERROR)) {
-        err = request_to_dhcp_server(verbose, &hwaddr, &sockets, me, server,
-                                     &inaddr_s, piface);
+                                       &inaddr_s, g_pidhcpcinfo->hostname)) ==
+           NOERROR)) {
+        err =
+            request_to_dhcp_server(verbose, &hwaddr, &sockets, me, server,
+                                   &inaddr_s, piface, g_pidhcpcinfo->hostname);
       }
       close_sockets(&sockets);
     }
@@ -288,12 +296,13 @@ static dherrno discover_dhcp_server(const int verbose,
                                     const dhcp_hw_addr *phwaddr,
                                     const udpsockets *psockets,
                                     unsigned long *pme, unsigned long *pserver,
-                                    struct sockaddr_in *pinaddr_s) {
+                                    struct sockaddr_in *pinaddr_s,
+                                    const char *hostname) {
   dherrno err;
   dhcp_msg msg;
 
   if ((err = send_and_receive(verbose, phwaddr, psockets, 0, 0, DHCPDISCOVER,
-                              &msg, pinaddr_s)) != NOERROR) {
+                              &msg, pinaddr_s, hostname)) != NOERROR) {
     return err;
   }
 
@@ -322,14 +331,15 @@ static dherrno discover_dhcp_server(const int verbose,
 static dherrno request_to_dhcp_server(
     const int verbose, const dhcp_hw_addr *phwaddr, const udpsockets *psockets,
     const unsigned long me, const unsigned long server,
-    struct sockaddr_in *pinaddr_s, iface *piface) {
+    struct sockaddr_in *pinaddr_s, iface *piface, const char *hostname) {
   dherrno err;
   dhcp_msg msg;
   unsigned long subnetmask;
   char domainname[256];
 
   if ((err = send_and_receive(verbose, phwaddr, psockets, me, server,
-                              DHCPREQUEST, &msg, pinaddr_s)) != NOERROR) {
+                              DHCPREQUEST, &msg, pinaddr_s, hostname)) !=
+      NOERROR) {
     return err;
   }
 
@@ -362,8 +372,8 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
                                 const udpsockets *psockets,
                                 const unsigned long me,
                                 const unsigned long server, const int msgtype_s,
-                                dhcp_msg *prmsg,
-                                struct sockaddr_in *pinaddr_s) {
+                                dhcp_msg *prmsg, struct sockaddr_in *pinaddr_s,
+                                const char *hostname) {
   dhcp_msg smsg; /* DHCP メッセージバッファ (送信用) */
   struct sockaddr_in inaddr_r;
   unsigned char msgtype_r; /* 受信データのメッセージタイプ */
@@ -385,10 +395,11 @@ static dherrno send_and_receive(const int verbose, const dhcp_hw_addr *phwaddr,
       xid = random(); /* トランザクション ID 設定 */
       switch (msgtype_s) {
         case DHCPDISCOVER:
-          dhcp_make_dhcpdiscover(phwaddr, xid, secs, &smsg);
+          dhcp_make_dhcpdiscover(phwaddr, xid, secs, hostname, &smsg);
           break;
         case DHCPREQUEST:
-          dhcp_make_dhcprequest(phwaddr, me, server, xid, secs, &smsg);
+          dhcp_make_dhcprequest(phwaddr, me, server, xid, secs, hostname,
+                                &smsg);
           break;
         default:
           break;

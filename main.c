@@ -32,6 +32,7 @@ static char *g_errmes[] = {
 static char g_usgmes[] =
     "Usage: idhcpc [options] [インタフェース名]\n"
     "Options:\n"
+    "\t-h, --hostname NAME\tDHCP に通知するホスト名\n"
     "\t-r, --release\t\tコンフィギュレーション情報を破棄する\n"
     "\t-l, --print-lease-time\t残りリース期間を表示する\n"
     "\t-v, --verbose\t\t詳細表示モード\n";
@@ -54,8 +55,10 @@ int main(int argc, char *argv[]) {
   dherrno err;
   int rflag = 0, lflag = 0;
   int vflag = 0;
+  int hflag = 0;
   const char *ifname_default = "en0";
   const char *ifname = ifname_default;
+  const char *hostname = "";
   int i;
 
   printf(g_title);
@@ -74,6 +77,18 @@ int main(int argc, char *argv[]) {
         } else if ((!strcmp(argv[i], "-v")) ||
                    (!strcmp(argv[i], "--verbose"))) {
           vflag = 1;
+        } else if ((!strcmp(argv[i], "-h")) ||
+                   (!strcmp(argv[i], "--hostname"))) {
+          if (++i >= argc || *argv[i] == '\0' || *argv[i] == '-') {
+            argerr = 1;
+            break;
+          }
+          if (hflag) {
+            argerr = 1;
+            break;
+          }
+          hostname = argv[i];
+          hflag = 1;
         } else {
           argerr = 1;
           break;
@@ -87,7 +102,8 @@ int main(int argc, char *argv[]) {
         }
       }
     }
-    if (argerr || (rflag && lflag)) { /* -r と -p は同時指定できない */
+    if (argerr || (rflag && lflag) || (hflag && (rflag || lflag)) ||
+        (hflag && strlen(hostname) > 255) || (hflag && hostname[0] == '\0')) {
       printf(g_usgmes);
       return EXIT_FAILURE;
     }
@@ -110,7 +126,7 @@ int main(int argc, char *argv[]) {
     }
   } else {
     /* 常駐処理 */
-    if ((err = idhcp_request(vflag, ifname)) != NOERROR) {
+    if ((err = idhcp_request(vflag, ifname, hostname)) != NOERROR) {
       put_error(ifname, err);
       return EXIT_FAILURE;
     } else {
