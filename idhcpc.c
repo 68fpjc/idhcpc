@@ -7,7 +7,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <x68k/dos.h>
+#include <x68k/tsr.h>
 // clang-format off
 #include <stdio.h>
 #include <network.h>
@@ -17,20 +17,12 @@
 #include "nwsub.h"
 #include "tsrarea.h"
 
-#define MAGIC_FORMAT "%s idhcpc https://github.com/68fpjc"
-
 typedef struct {
   int s; /* 送信用 UDP ソケット識別子 */
   int r; /* 受信用 UDP ソケット識別子 */
 } udpsockets;
 
 static int initialize(const char *);
-static struct dos_psp *getpdb(void);
-static struct dos_mep *getmep(void);
-static void *getkeepst(void);
-static int offsetof_idhcpcinfo(void);
-static int getmagicoffset(void);
-static int getkeepsize(void);
 static udpsockets create_sockets(void);
 static dherrno prepare_iface(const char *, iface **, dhcp_hw_addr *);
 static dherrno prepare_discover(iface *, udpsockets *, struct sockaddr_in *);
@@ -55,18 +47,15 @@ static void fill_dhcp_hw_addr(const iface *, dhcp_hw_addr *);
 static void msleep(const int);
 
 idhcpcinfo *g_pidhcpcinfo; /* initialize() で初期化される */
-
-/**
- * @brief 常駐サイズ計算用のダミー関数
- */
-static void keeped(void) {}
+static tsr_process_t g_proc;
+extern struct tsr_process _procheader_;
 
 /**
  * @brief 常駐終了
  * @param ifname インタフェース名
  */
-void idhcp_keeppr_and_exit(void) {  //
-  _dos_keeppr(getkeepsize(), 0);
+__attribute__((__noreturn__)) void idhcp_keeppr_and_exit(void) {
+  tsr_keepproc(NULL, 0);
 }
 
 /**
@@ -76,9 +65,8 @@ void idhcp_keeppr_and_exit(void) {  //
  * @remark 常駐していない場合は何もしない
  */
 int idhcp_freepr(const char *ifname) {
-  return initialize(ifname)
-             ? _dos_mfree((void *)((int)g_pidhcpcinfo - offsetof_idhcpcinfo() -
-                                   sizeof(struct dos_psp)))
+  return initialize(ifname) > 0 && g_proc != NULL  //
+             ? tsr_freeproc(g_proc)
              : -1;
 }
 
@@ -90,8 +78,11 @@ int idhcp_freepr(const char *ifname) {
  */
 dherrno idhcp_request(const int verbose, const char *ifname) {
   dherrno err;
+  int initialized = initialize(ifname);
 
-  if (initialize(ifname)) {
+  if (initialized < 0) {
+    err = ERR_NOIFACE;
+  } else if (initialized > 0) {
     err = ERR_ALREADYKEPT;
   } else {
     iface *piface;
@@ -126,8 +117,11 @@ dherrno idhcp_request(const int verbose, const char *ifname) {
  */
 dherrno idhcp_release(const int verbose, const char *ifname) {
   dherrno err;
+  int initialized = initialize(ifname);
 
-  if (!initialize(ifname)) {
+  if (initialized < 0) {
+    err = ERR_NOIFACE;
+  } else if (!initialized) {
     err = ERR_NOTKEPT;
   } else {
     iface *piface;
@@ -158,8 +152,11 @@ dherrno idhcp_release(const int verbose, const char *ifname) {
 dherrno idhcp_get_remaining(const char *ifname, const int force,
                             int *pleasetime) {
   dherrno err;
+  int initialized = initialize(ifname);
 
-  if (!initialize(ifname) && !force) {
+  if (initialized < 0) {
+    err = ERR_NOIFACE;
+  } else if (!initialized && !force) {
     err = ERR_NOTKEPT;
   } else {
     unsigned long leasetime = g_pidhcpcinfo->leasetime;
@@ -184,89 +181,29 @@ static int initialize(const char *ifname) {
   static int kept = 0;
 
   if (!initialized) {
+    char name[sizeof(TSR_THISPROC->name)];
     extern idhcpcinfo g_idhcpcinfo; /* idhcpc ワーク */
 
-    /* インタフェース名を現プロセスのワークへコピーしておく */
-    strncpy(g_idhcpcinfo.ifname, ifname, sizeof(g_idhcpcinfo.ifname));
-    /* 常駐チェック用文字列を生成して現プロセスのワークへコピーしておく */
-    snprintf(g_idhcpcinfo.magic, sizeof(g_idhcpcinfo.magic), MAGIC_FORMAT,
-             g_idhcpcinfo.ifname);
-    {
-      extern int keepchk_wrapper(const struct dos_mep *, const size_t,
-                                 struct dos_mep **);
-
-      struct dos_mep *pmep;
-
-      kept = keepchk_wrapper(getmep(), getmagicoffset(), &pmep);
-
-      g_pidhcpcinfo = /* 常駐している場合は常駐プロセスへのポインタ、そうでない場合は現プロセスへのポインタをセットする
-                       */
-          (idhcpcinfo *)((int)pmep + sizeof(struct dos_mep) +
-                         sizeof(struct dos_psp) + offsetof_idhcpcinfo());
+    if (strlen(ifname) > sizeof(g_idhcpcinfo.ifname) - 1 ||
+        snprintf(name, sizeof(name), "idhcpc %s", ifname) >=
+            (int)sizeof(name)) {
+      initialized = 1;
+      return -1;
+    }
+    g_proc = tsr_findproc(name);
+    kept = g_proc != NULL;
+    if (kept) {
+      g_pidhcpcinfo = tsr_getprocdata(g_proc);
+    } else {
+      g_pidhcpcinfo = &g_idhcpcinfo;
+      strncpy(g_pidhcpcinfo->ifname, ifname, sizeof(g_pidhcpcinfo->ifname) - 1);
+      g_pidhcpcinfo->ifname[sizeof(g_pidhcpcinfo->ifname) - 1] = '\0';
+      strncpy(TSR_THISPROC->name, name, sizeof(TSR_THISPROC->name));
+      tsr_setprocdata(TSR_THISPROC, g_pidhcpcinfo);
     }
     initialized = 1;
   }
   return kept;
-}
-
-/**
- * @brief DOS _GETPDB の結果を返す
- * @return DOS _GETPDB の結果
- */
-static struct dos_psp *getpdb(void) {
-  static struct dos_psp *ppsp = NULL;
-  if (ppsp == NULL) {
-    ppsp = _dos_getpdb();
-  }
-  return ppsp;
-}
-
-/**
- * @brief 現プロセスのメモリ管理ポインタを返す
- * @return 現プロセスのメモリ管理ポインタ
- */
-static struct dos_mep *getmep(void) {
-  static struct dos_mep *pmep = NULL;
-  if (pmep == NULL) {
-    pmep = (struct dos_mep *)((int)getpdb() - sizeof(struct dos_mep));
-  }
-  return pmep;
-}
-
-/**
- * @brief 現在のプログラム先頭アドレスを返す
- * @return 現在のプログラム先頭アドレス
- */
-static void *getkeepst(void) {
-  return (void *)((int)getpdb() + sizeof(struct dos_psp));
-}
-
-/**
- * @brief プログラム先頭から idhcpc ワーク先頭までのオフセットを返す
- * @return オフセット
- */
-static int offsetof_idhcpcinfo(void) {
-  extern idhcpcinfo g_idhcpcinfo; /* idhcpc ワーク */
-
-  return (int)&g_idhcpcinfo - (int)getkeepst();
-}
-
-/**
- * @brief プログラム先頭から識別用文字列までのオフセットを返す
- * @return プログラム先頭から識別用文字列までのオフセット
- */
-static int getmagicoffset(void) {
-  extern idhcpcinfo g_idhcpcinfo; /* idhcpc ワーク */
-
-  return (int)&g_idhcpcinfo.magic - (int)&g_idhcpcinfo;
-}
-
-/**
- * @brief 常駐サイズを返す
- * @return 常駐サイズ
- */
-static int getkeepsize(void) {  //
-  return (int)&keeped - (int)getkeepst();
 }
 
 /**

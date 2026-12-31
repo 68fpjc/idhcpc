@@ -104,11 +104,17 @@ en0: コンフィギュレーション情報を破棄しました.
 
 ## ソースコードからのビルド
 
-X68000 ではビルドできません。 [elf2x68k](https://github.com/yunkya2/elf2x68k) が必要です。 makefile のあるディレクトリで `make` してください。
+X68000 ではビルドできません。 [elf2x68k](https://github.com/yunkya2/elf2x68k) と Python、 curl が必要です。 [libtsr-x68k](https://github.com/yunkya2/libtsr-x68k) をサブモジュールとして使用するため、初回だけ以下を実行してください。
+
+```sh
+git submodule update --init --recursive
+```
+
+その後、makefile のあるディレクトリで `make` を実行してください。
 
 ## ライセンス
 
-ソースコードの `keepchk.s` / `process.inc` を除き、 0BSD ライセンスです。詳細は [LICENSE](LICENSE) を参照してください。
+0BSD ライセンスです。詳細は [LICENSE](LICENSE) を参照してください。サブモジュールの libtsr-x68k は MIT License です。
 
 ### 参考文献
 

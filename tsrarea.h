@@ -16,8 +16,7 @@ typedef struct {
   unsigned long server;           /* DHCP サーバ IP アドレス */
   unsigned long gateway;          /* デフォルトゲートウェイ */
   unsigned long dns[256 / 4 - 1]; /* DNS サーバアドレス */
-  char ifname[8];                 /* インタフェース名 */
-  char magic[64];                 /* 常駐チェック用文字列 */
+  char ifname[9];                 /* インタフェース名 */
 } idhcpcinfo;
 
 #endif /* TSRAREA_H */

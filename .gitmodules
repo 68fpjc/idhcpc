@@ -1,0 +1,3 @@
+[submodule "libtsr-x68k"]
+	path = libtsr-x68k
+	url = https://github.com/yunkya2/libtsr-x68k.git

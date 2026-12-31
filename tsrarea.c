@@ -2,4 +2,8 @@
 
 #include "tsrarea.h"
 
-__attribute__((section(".text"))) idhcpcinfo g_idhcpcinfo = {0};
+#include <x68k/tsr.h>
+
+TSR_PROCESS("idhcpc ");
+
+idhcpcinfo g_idhcpcinfo = {0};

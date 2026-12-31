@@ -21,6 +21,11 @@ TCPPACKB_LIB_DIR = $(TCPPACKB_DIR)/lib
 TCPPACKB_LIB = $(TCPPACKB_LIB_DIR)/libnetwork.a
 TCPPACKB_ELF_LIB = $(TCPPACKB_LIB_DIR)/libnetwork.elf.a
 
+LIBTSR_DIR = libtsr-x68k
+LIBTSR_INCLUDE_DIR = $(LIBTSR_DIR)/include
+LIBTSR_LIB = $(LIBTSR_DIR)/lib/libx68ktsr.a
+TSRGEN = $(LIBTSR_DIR)/bin/m68k-xelf-tsrgen
+
 UNLHA = unlha.py
 X68K2ELF = x68k2elf.py
 CLANG_FORMAT = clang-format
@@ -28,27 +33,29 @@ CLANG_FORMAT = clang-format
 # コンパイルオプション
 CFLAGS_COMMON = -m68000 -Wall -Wextra -MMD -MP -D_GNU_SOURCE \
 	-DVERSION=\"$(VERSION)\" \
-	-I$(TCPPACKB_INCLUDE_DIR)
+	-I$(TCPPACKB_INCLUDE_DIR) -I$(LIBTSR_INCLUDE_DIR) \
+	-D__DOS_INLINE__
 ifdef RELEASE_BUILD
   CFLAGS = $(CFLAGS_COMMON) -O3
 else
   CFLAGS = $(CFLAGS_COMMON) -O0 -g
 endif
-ASFLAGS = -m68000 -I.
-LDFLAGS = -m68000 -Wl,-Map,$(MAP) -L$(TCPPACKB_LIB_DIR)
-SOURCES = tsrarea.c idhcpc.c dhcp.c nwsub.c main.c keepchk.s __keepchk.s
-OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(filter %.c,$(SOURCES))) \
-	$(patsubst %.s,$(BUILD_DIR)/%.o,$(filter %.s,$(SOURCES)))
-C_OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(filter %.c,$(SOURCES)))
-LDLIBS = -lsocket $(TCPPACKB_ELF_LIB)
-DEPS = $(patsubst %.o,%.d,$(OBJS))
+ASFLAGS = -m68000 -I. -I$(LIBTSR_INCLUDE_DIR)
+LDFLAGS = -m68000 -Wl,-Map,$(MAP) -L$(TCPPACKB_LIB_DIR) -L$(LIBTSR_DIR)/lib
+C_SOURCES = idhcpc.c dhcp.c nwsub.c main.c
+C_OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
+RESIDENT_RAW_OBJ = $(BUILD_DIR)/tsrarea.o
+RESIDENT_OBJ = $(BUILD_DIR)/tsrarea.tsr.o
+OBJS = $(C_OBJS) $(RESIDENT_OBJ)
+LDLIBS = -lx68ktsr -lsocket $(TCPPACKB_ELF_LIB)
+DEPS = $(patsubst %.o,%.d,$(C_OBJS)) $(RESIDENT_RAW_OBJ:.o=.d)
 FORMAT_SOURCES = $(wildcard *.c *.h)
 
 # ターゲット定義
 .PHONY: all extra_headers clean format veryclean
 
 # デフォルトターゲット : 実行ファイルのビルド
-all: extra_headers $(TARGET)
+all: extra_headers $(LIBTSR_LIB) $(TARGET)
 
 # 実行ファイルのリンク
 $(TARGET): $(OBJS) | $(TCPPACKB_ELF_LIB)
@@ -56,6 +63,15 @@ $(TARGET): $(OBJS) | $(TCPPACKB_ELF_LIB)
 
 # Cソースは network.h を必要とする
 $(C_OBJS): | $(TCPPACKB_INCLUDE_DIR)/network.h
+
+$(RESIDENT_RAW_OBJ): | $(LIBTSR_LIB)
+
+$(RESIDENT_OBJ): $(RESIDENT_RAW_OBJ) $(LIBTSR_LIB)
+	mkdir -p $(@D)
+	$(TSRGEN) -o $(abspath $@) $(abspath $<)
+
+$(LIBTSR_LIB):
+	$(MAKE) -C $(LIBTSR_DIR)
 
 # TCPPACKB のヘッダと ELF ライブラリ
 extra_headers: $(TCPPACKB_INCLUDE_DIR)/network.h $(TCPPACKB_ELF_LIB)
