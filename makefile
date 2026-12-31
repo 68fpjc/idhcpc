@@ -5,6 +5,8 @@ VERSION = 0.12.1
 TARGET = $(PROGRAM).x
 MAP = $(PROGRAM).map
 BUILD_DIR = _build/idhcpc
+DISTDIR = dist
+ARCHIVE = $(PROGRAM)-$(VERSION).zip
 
 # クロスコンパイル環境の設定
 CROSS = m68k-xelf-
@@ -52,7 +54,7 @@ DEPS = $(patsubst %.o,%.d,$(C_OBJS)) $(RESIDENT_RAW_OBJ:.o=.d)
 FORMAT_SOURCES = $(wildcard *.c *.h)
 
 # ターゲット定義
-.PHONY: all extra_headers clean format veryclean
+.PHONY: all extra_headers clean format veryclean release bump-version
 
 # デフォルトターゲット : 実行ファイルのビルド
 all: extra_headers $(LIBTSR_LIB) $(TARGET)
@@ -116,3 +118,24 @@ clean:
 # TCPPACKB を含む完全クリーン
 veryclean: clean
 	-rm -rf $(TCPPACKB_DIR)
+
+# 配布アーカイブの作成
+release: clean
+	$(MAKE) RELEASE_BUILD=yes
+	mkdir -p $(DISTDIR)
+	cp $(TARGET) $(DISTDIR)/$(PROGRAM).x
+	cp LICENSE $(DISTDIR)/LICENSE
+	pandoc -f markdown -t plain README.md | iconv -f UTF-8 -t CP932 > $(DISTDIR)/README.txt
+	rm -f $(DISTDIR)/$(ARCHIVE)
+	cd $(DISTDIR) && 7z a -tzip $(ARCHIVE) $(PROGRAM).x LICENSE README.txt
+	$(MAKE) clean
+
+# Makefile のバージョンを更新
+bump-version:
+	@printf "Current version: %s\nNew version: " "$(VERSION)"; \
+	read new_version; \
+	if test -z "$$new_version"; then \
+		echo "Version must not be empty." >&2; \
+		exit 1; \
+	fi; \
+	sed -i -E "s/^VERSION = .*/VERSION = $$new_version/" makefile
