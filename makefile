@@ -1,5 +1,5 @@
 PROGRAM = idhcpc
-VERSION = 0.12.1
+VERSION = 0.13.0
 
 # ビルド成果物の設定
 TARGET = $(PROGRAM).x
